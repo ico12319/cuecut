@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154" height="48" viewBox="0 0 154 48" role="img" aria-label="Watch the Short">
+  <rect x="2.5" y="3.5" width="149" height="41" rx="11" fill="#191a32" stroke="#605c80"/>
+  <path d="M18 17Q18 15 20 16L32 23Q34 24 32 25L20 32Q18 33 18 31Z" fill="#ff9068"/>
+  <text x="89" y="29.2" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="14" fill="#fff">Watch Short</text>
+</svg>

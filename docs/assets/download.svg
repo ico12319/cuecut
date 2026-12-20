@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154" height="48" viewBox="0 0 154 48" role="img" aria-label="Download ZIP">
+  <rect x="2.5" y="3.5" width="149" height="41" rx="11" fill="#74efd0" stroke="#52cbb1"/>
+  <path d="M25 15v13m-5-5 5 5 5-5M17 29v3h16v-3" stroke="#101329" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="90" y="29.2" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="14" fill="#101329">Download ZIP</text>
+</svg>

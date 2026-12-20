@@ -43,7 +43,7 @@ Record the lines below as three short mono WAV files. Save them next to `out/key
 }
 ```
 
-You can use [optional synthesis](../README.md#optional-elevenlabs) instead. For that path remove the `audio` fields and supply a voice ID on the actor. A voice ID from a reseller may only work with that reseller.
+You can use [optional synthesis](reference.md#optional-elevenlabs) instead. For that path remove the `audio` fields and supply a voice ID on the actor. A voice ID from a reseller may only work with that reseller.
 
 ```sh
 node src/cli.js plan out/keys/story.json
@@ -59,7 +59,7 @@ node src/stage/cli.js preview out/keys-fast.cue.json out/keys-fast.html
 node src/stage/cli.js export out/keys-fast.cue.json out/keys-fast.mp4
 ```
 
-For the original timing, export `out/keys.cue.json` instead. To add a second speaker, start from [night-shift.json](../examples/night-shift.json). The first actor is 0 and the second is 1. The [pacing guide](../README.md#direct-the-pace) explains how to preserve a reaction while tightening the surrounding dialogue.
+For the original timing, export `out/keys.cue.json` instead. To add a second speaker, start from [night-shift.json](../examples/night-shift.json). The first actor is 0 and the second is 1. The [pacing guide](reference.md#direct-the-pace) explains how to preserve a reaction while tightening the surrounding dialogue.
 
 ## Troubleshooting
 
