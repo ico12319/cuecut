@@ -2,6 +2,16 @@
 
 Cuecut turns a dialogue script and optional voice clips into an animated vertical short. It draws stylized robots in WebGL, uses each recording to time the speaker’s mouth and captions, and exports a 1080 × 1920 MP4. Use it from the command line or through a local Model Context Protocol (MCP) server.
 
+## Made with Cuecut
+
+[![Watch the Square Tales Short on YouTube. Kevin sits behind a pile of Christmas presents.](https://i.ytimg.com/vi/qSy70DmDVis/hqdefault.jpg)](https://www.youtube.com/shorts/qSy70DmDVis)
+
+**[Watch My AI Thinks I'm in Love With My Boss 💀🎁 on YouTube](https://www.youtube.com/shorts/qSy70DmDVis)** · Square Tales · 41 seconds
+
+Watch the gifts land as Claude reads Kevin’s work emails. Square Tales used Cuecut to time the animation, camera cuts and captions to the dialogue and render the video locally. Higgsfield supplied the voices. The episode uses custom characters and a desk set. The included examples use Cuecut’s robot stage.
+
+## Get started
+
 **Try it without installing anything.** [Download the project ZIP](https://github.com/ico12319/cuecut/archive/refs/heads/main.zip), extract it, then open `Start3D.html` in a browser with WebGL 2. Press Play for the silent example. Open `Start.html` to edit the 2D storyboard and save a script. GitHub displays the source of HTML files, so open your local copy.
 
 | Goal | Start here |
