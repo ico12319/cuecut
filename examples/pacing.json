@@ -1,0 +1,9 @@
+{
+  "preset": "fast",
+  "voice": "preserve",
+  "lines": [
+    {"line": 2, "preset": "natural"},
+    {"line": 4, "pauseMs": 320},
+    {"line": 5, "preset": "natural"}
+  ]
+}

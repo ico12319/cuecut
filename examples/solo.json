@@ -1,0 +1,10 @@
+{
+  "title":"One tiny habit",
+  "background":"#2d2040",
+  "cast":[{"name":"Sol","color":"#ffe283","shape":"round"}],
+  "lines":[
+    {"actor":0,"text":"I kept losing my keys.","seconds":1.6,"action":"shake"},
+    {"actor":0,"text":"So I put a bowl by the door.","seconds":2,"action":"nod"},
+    {"actor":0,"text":"Now I can’t find the bowl.","seconds":1.8,"action":"surprise"}
+  ]
+}

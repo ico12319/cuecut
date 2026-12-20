@@ -1,0 +1,15 @@
+{
+  "title": "The last train",
+  "background": "#19243d",
+  "cast": [
+    {"name":"Mika","color":"#ff885f","shape":"square"},
+    {"name":"Pip","color":"#70e1c4","shape":"round"}
+  ],
+  "lines": [
+    {"actor":0,"text":"Why did the last train just stop at my bed?","seconds":2.7,"action":"surprise"},
+    {"actor":1,"text":"You set an alarm for six.","seconds":1.6,"action":"nod"},
+    {"actor":0,"text":"I asked you to wake me up.","seconds":1.9,"action":"shake"},
+    {"actor":1,"text":"You hit snooze nine times.","seconds":1.6,"action":"nod"},
+    {"actor":1,"text":"We had to bring the commute to you.","seconds":2.3,"action":"jump"}
+  ]
+}

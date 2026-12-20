@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cuecut"
+  short_description: "Draft and render local animated dialogue shorts"
+  default_prompt: "Use $cuecut to turn my idea into an editable animated short with an offline preview."

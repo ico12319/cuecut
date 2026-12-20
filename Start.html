@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>Cuecut · Animation studio</title>
+<style>
+*{box-sizing:border-box}body{background:#12141b;color:#f8f6f1;margin:0;font:15px/1.45 system-ui,sans-serif}
+header,main{max-width:1080px;margin:auto;padding:20px 4%}header,.strip,.actor,nav,.bar{display:flex;align-items:center;gap:8px}nav{flex-wrap:wrap;justify-content:flex-end}header{justify-content:space-between;border-bottom:1px solid #363b48}
+strong{font-size:23px;letter-spacing:-1px}strong span{color:#83f4cf}main{display:grid;grid-template-columns:37% 1fr;gap:6%}
+aside{position:sticky;top:15px;align-self:start}canvas{width:100%;max-height:70vh;display:block;object-fit:contain;background:#0b0c13;border-radius:20px}
+button,input,select,label{border-radius:8px;background:#272b37;border:1px solid #404554;color:#f9f8ff;font:inherit;padding:8px;min-width:0}
+button,label,select,input[type=color]{cursor:pointer}button:hover,label:hover,select:hover{border-color:#83f4cf}
+input[type=text]{width:100%}input[type=range]{width:100%;accent-color:#83f4cf;margin:14px 0}
+input[type=color]{height:38px;min-width:42px;padding:4px}input[type=number]{width:65px}input:disabled{opacity:.7}
+.bar{justify-content:space-between}#clock,.strip button:first-child{font:13px monospace;color:#8ce5cf}#title{font-weight:bold;font-size:20px}
+#save,#play{background:#83f4cf;color:#11211e;border:0;font-weight:650;padding:9px 16px}
+h2{font-size:12px;letter-spacing:1.75px;text-transform:uppercase;color:#b1bbd1;margin:22px 0 9px}
+section{padding:10px 12px;border:1px solid #363c49;background:#191d27;border-radius:12px;margin:9px 0}
+section.active{border-color:#79d3b8}section>input{margin-top:8px}#cast{display:grid;gap:6px}
+.strip{flex-wrap:wrap;font-size:13px}.strip select{max-width:130px;flex:1}.strip button:first-child{border:0;background:none}
+p{color:#b4bbcb;font-size:13px}#message{color:#b9dacf}#add{width:100%}
+@media(max-width:850px){main{grid-template-columns:1fr;gap:15px}aside{position:static}canvas{height:45vh}header,main{padding:12px}nav{font-size:13px}}
+</style>
+<header><strong><span>◩</span> Cuecut</strong><nav><label>Open JSON<input id="open" type="file" accept=".json" hidden></label><button id="save">Save JSON</button><button id="portable">Save HTML</button></nav></header>
+<main><aside><canvas width="540" height="960" id="stage"></canvas>
+<input id="seek" type="range" min="0" value="0" aria-label="Frame"><div class="bar"><button id="play">▶ Play</button><output id="clock"></output></div>
+<p role="status" id="message"></p></aside>
+<article><div class="bar"><input id="title" type="text" maxlength="50" aria-label="Story title"><input id="bg" type="color" aria-label="Sky color"></div>
+<h2>Cast</h2><div id="cast"></div><h2>Dialogue &amp; gestures</h2>
+<p>Select a timestamp to jump. Draft durations are in seconds. Editing a speaker or line detaches its recording.</p>
+<div id="rows"></div><button id="add">＋ Add line</button>
+<p>Local project · Save HTML embeds audio. Save JSON keeps filenames only. For MP4 export, place recordings next to the saved JSON and use the Cuecut CLI. Reloading discards unsaved edits.</p></article></main>
+<script type="application/json" id="data">[{"title":"The last train","background":"#19243d","cast":[{"name":"Mika","color":"#ff885f","shape":"square"},{"name":"Pip","color":"#70e1c4","shape":"round"}],"lines":[{"actor":0,"text":"Why did the last train just stop at my bed?","seconds":2.7,"action":"surprise"},{"actor":1,"text":"You set an alarm for six.","seconds":1.6,"action":"nod"},{"actor":0,"text":"I asked you to wake me up.","seconds":1.9,"action":"shake"},{"actor":1,"text":"You hit snooze nine times.","seconds":1.6,"action":"nod"},{"actor":1,"text":"We had to bring the commute to you.","seconds":2.3,"action":"jump"}]},[null,null,null,null,null]]</script><script>const [p,clips]=JSON.parse(document.getElementById("data").textContent);(function editor(project, encoded, core, draw) {
+  const el=id=>document.getElementById(id);
+  const {fps,rate,compile,actions}=core;
+  const clips=encoded.map(s=>s?new Int16Array(Uint8Array.from(atob(s),x=>x.charCodeAt(0)).buffer):null);
+  const canvas=el("stage");
+  let timeline, pos=0, ctx, voice, playing=false, origin, raf, rows=[];
+  const message=t=>el("message").textContent=t;
+  function show(n){
+    pos=Math.max(0,Math.min(timeline.frames-1,Math.floor(n)));
+    const state=timeline.state(pos);
+    draw(canvas,project,state);
+    el("seek").value=pos;
+    el("clock").textContent=(pos/fps).toFixed(2)+" / "+(timeline.frames/fps).toFixed(2)+" s";
+    rows.forEach((row,i)=>row.classList.toggle("active",i===state.c.index));
+  }
+  function stop(){
+    playing=false; cancelAnimationFrame(raf);
+    if(voice){voice.stop();voice=null;}
+    el("play").textContent="▶ Play";
+  }
+  function tick(){
+    if(!playing)return;
+    const n=(ctx.currentTime-origin)*fps;
+    show(n);
+    if(n>=timeline.frames)stop();else raf=requestAnimationFrame(tick);
+  }
+  el("play").onclick=async()=>{
+    if(playing)return stop();
+    ctx??=new AudioContext(); await ctx.resume();
+    if(pos===timeline.frames-1)pos=0;
+    const audio=ctx.createBuffer(1,timeline.mix.length,rate);
+    const dst=audio.getChannelData(0);
+    timeline.mix.forEach((v,i)=>dst[i]=v/32768);
+    voice=ctx.createBufferSource();voice.buffer=audio;voice.connect(ctx.destination);
+    origin=ctx.currentTime-pos/fps;
+    voice.start(0,pos/fps);playing=true;el("play").textContent="Ⅱ Pause";tick();
+  };
+  el("seek").oninput=e=>{stop();show(+e.target.value);};
+  function field(row,kind,value,title,change,options){
+    const input=document.createElement(options?"select":"input");
+    if(options)options.forEach(([val,label])=>input.add(new Option(label,val)));
+    else input.type=kind;
+    input.title=title;input.setAttribute("aria-label",title);input.value=value;
+    if(kind==="number"){input.min=".3";input.max="20";input.step=".1";}
+    input.onchange=()=>change(input.value);
+    row.append(input);return input;
+  }
+  function button(row,title,fn){
+    const b=document.createElement("button");b.textContent=title;b.onclick=fn;row.append(b);
+  }
+  function update(p,sounds,index=0){
+    stop();
+    let result;
+    try{result=compile(p,sounds);}
+    catch(e){refresh();message(e.message);return;}
+    project=p;clips.splice(0,clips.length,...sounds);timeline=result;
+    el("seek").max=timeline.frames-1;
+    refresh();show(Math.ceil(timeline.cues[index].start/core.step));
+    const total=clips.filter(Boolean).length;
+    message(total?total+" voiced lines · Save recordings beside the project JSON.": "Silent draft · Add a recording to animate a speaking mouth.");
+  }
+  function edit(i,fn){
+    const copy=structuredClone(project), sounds=clips.slice();
+    fn(copy,sounds);update(copy,sounds,i);
+  }
+  function refresh(){
+    el("title").value=project.title;el("bg").value=project.background;
+    el("cast").replaceChildren();el("rows").replaceChildren();rows=[];
+    project.cast.forEach((a,i)=>{
+      const row=document.createElement("div");row.className="actor";el("cast").append(row);
+      for(const key of ["color","name","shape"]){
+        field(row,key==="color"?"color":"text",a[key],"Actor "+(i+1)+" "+key,
+          value=>edit(0,p=>p.cast[i][key]=value),key==="shape"?[["round","Round"],["square","Square"]]:null);
+      }
+    });
+    project.lines.forEach((l,i)=>{
+      const row=document.createElement("section");rows.push(row);el("rows").append(row);
+      const top=document.createElement("div");top.className="strip";row.append(top);
+      button(top,(timeline.cues[i].start/rate).toFixed(2)+"s",()=>{stop();show(Math.ceil(timeline.cues[i].start/core.step));});
+      const set=(key,v)=>edit(i,(p,s)=>{
+        const line=p.lines[i];line[key]=v;
+        if(key==="text"||key==="actor"){delete line.audio;s[i]=null;}
+      });
+      field(top,"",l.actor,"Speaker",v=>set("actor",+v),project.cast.map((a,j)=>[j,a.name]));
+      field(top,"",l.action,"Gesture",v=>set("action",v),actions.map(x=>[x,x]));
+      const duration=field(top,"number",clips[i]?(clips[i].length/rate).toFixed(2):l.seconds,"Seconds",v=>set("seconds",+v));
+      duration.disabled=!!clips[i];
+      const audio=document.createElement("input");audio.type="file";audio.accept="audio/*";
+      audio.onchange=async()=>{
+        const file=audio.files[0];if(!file)return;
+        const before=project;
+        try{
+          const decoder=new OfflineAudioContext(1,1,rate);
+          const data=await decoder.decodeAudioData(await file.arrayBuffer());
+          if(project!==before)return message("Project changed. Choose the recording again.");
+          const pcm=Int16Array.from(data.getChannelData(0),v=>Math.round(Math.max(-1,Math.min(1,v))*32767));
+          edit(i,(p,s)=>{s[i]=pcm;p.lines[i].audio=file.name;});
+        }catch(e){message("Cannot decode that file. Try a mono WAV.");}
+      };
+      button(top,clips[i]?"Detach":"+ Voice",()=>clips[i]?edit(i,(p,s)=>{delete p.lines[i].audio;s[i]=null;}):audio.click());
+      if(project.lines.length>1)button(top,"×",()=>edit(Math.max(0,i-1),(p,s)=>{p.lines.splice(i,1);s.splice(i,1);}));
+      field(row,"text",l.text,"Dialogue",v=>set("text",v)).maxLength=100;
+    });
+  }
+  el("add").onclick=()=>edit(project.lines.length,(p,s)=>{
+    p.lines.push({actor:p.lines.length%p.cast.length,text:"New line",action:"nod",seconds:2});s.push(null);
+  });
+  el("bg").onchange=e=>edit(0,p=>p.background=e.target.value);
+  el("title").onchange=e=>edit(0,p=>p.title=e.target.value);
+  function download(name,content,type){
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([content],{type}));
+    a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  };
+  el("save").onclick=()=>download("story.json",JSON.stringify(project,null,2),"application/json");
+  el("portable").onclick=()=>{
+    stop();
+    const sounds=clips.map(pcm=>{
+      if(!pcm)return null;
+      const bytes=new Uint8Array(pcm.buffer,pcm.byteOffset,pcm.byteLength);
+      let raw="";
+      for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      return btoa(raw);
+    });
+    const copy=document.documentElement.cloneNode(true);
+    copy.querySelector("#data").textContent=JSON.stringify([project,sounds]).replaceAll("<","\\u003c");
+    copy.querySelector("#rows").replaceChildren();
+    copy.querySelector("#cast").replaceChildren();
+    download("story.html","<!doctype html>"+copy.outerHTML,"text/html");
+  };
+  el("open").onchange=async e=>{
+    const f=e.target.files[0];if(!f)return;
+    try{
+      const data=JSON.parse(await f.text());core.validate(data);
+      update(data,data.lines.map(()=>null));
+      if(data.lines.some(l=>l.audio))message("JSON opened silently. Reattach recordings or use the CLI preview.");
+    }catch(err){message(err.message);}
+    e.target.value="";
+  };
+  update(project,clips.slice());
+  // Frame export is driven by frame number rather than interactive playback.
+  window.cuecutFrame=n=>{
+    if(canvas.width!==1080){canvas.width=1080;canvas.height=1920;}
+    draw(canvas,project,timeline.state(n));
+    return canvas.toDataURL("image/jpeg",.96).split(",")[1];
+  };
+})(p,clips,(function engine() {
+  const fps = 30, rate = 24000, step = rate / fps;
+  const actions = ["nod","shake","surprise","jump","still"];
+  function check(ok, message) { if (!ok) throw Error(message); }
+  const string = (s,n) => typeof s === "string" && s.trim() && s.length <= n;
+  const color = x => typeof x === "string" && /^#[0-9a-f]{6}$/i.test(x);
+  function fields(obj, allowed) {
+    check(Object.keys(obj).every(k=>allowed.includes(k)), "Unexpected field. Use the documented project schema.");
+  }
+  function validate(p) {
+    check(string(p?.title,50) && color(p.background), "Use a title up to 50 characters and a #RRGGBB background.");
+    check(Array.isArray(p.cast) && [1,2].includes(p.cast.length), "Choose one or two actors.");
+    fields(p,["title","background","cast","lines"]);
+    for (const a of p.cast) {
+      check(string(a?.name,20) && color(a.color) && ["round","square"].includes(a.shape), "Check actor name, color and shape.");
+      fields(a,["name","color","shape","voiceId"]);
+      check(a.voiceId === undefined || (typeof a.voiceId === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(a.voiceId)), "Invalid voice ID.");
+    }
+    check(Array.isArray(p.lines) && p.lines.length && p.lines.length <= 80, "Use 1–80 lines.");
+    for (const [i,l] of p.lines.entries()) {
+      const bad = "Check line " + (i+1) + ".";
+      check(Number.isInteger(l?.actor) && p.cast[l.actor] && string(l.text,100) && actions.includes(l.action),bad);
+      fields(l,["actor","text","seconds","action","pause","audio"]);
+      check(Number.isFinite(l.seconds) && l.seconds >= .3 && l.seconds <= 20, bad+" Draft duration must be 0.3–20 seconds.");
+      check(l.pause === undefined || (Number.isFinite(l.pause) && l.pause>=0 && l.pause<=3),bad+" Pause must be 0–3 seconds.");
+      check(l.audio === undefined || (typeof l.audio === "string" && /^[^/\\:\x00-\x1f]+\.(wav|mp3|m4a|ogg|flac)$/i.test(l.audio)),bad+" Audio must be a local filename.");
+    }
+  }
+  function compile(p, clips = []) {
+    validate(p);
+    let count = 0;
+    const cues = p.lines.map((l,i) => {
+      const pcm = clips[i];
+      if (pcm) check(pcm.length > 0 && pcm.length <= 20*rate, "Empty or oversized recording for line "+(i+1));
+      const length = pcm?.length ?? Math.round(l.seconds*rate);
+      const start = count, end = start + length;
+      count = end + Math.round((l.pause ?? .12)*rate);
+      check(count <= 180*rate, "Maximum project length is three minutes.");
+      return {...l, start, end, index:i, voiced:!!pcm};
+    });
+    const frames = Math.ceil(count/step);
+    const mix = new Int16Array(frames*step);
+    cues.forEach(c => {if(c.voiced) mix.set(clips[c.index], c.start);});
+    function state(n) {
+      const t = Math.max(0, Math.min(frames-1, Math.floor(n)))*step;
+      const c = cues.findLast(q=>q.start<=t);
+      const active = t < c.end;
+      let mouth = 0;
+      if (active && c.voiced) {
+        const a = Math.max(t-400,c.start), b = Math.min(t+800,c.end);
+        let sum = 0;
+        for(let i=a;i<b;i++) sum += mix[i]*mix[i];
+        mouth = Math.min(1,Math.max(0,(Math.sqrt(sum/(b-a))-180)/4200));
+      }
+      return {c, active, mouth, elapsed:(t-c.start)/rate, time:t/rate};
+    }
+    return {cues,frames,mix,state};
+  }
+  return {fps,rate,step,actions,validate,compile};
+})(),function draw(canvas, project, frame) {
+  const g=canvas.getContext("2d"), {c,elapsed,time,mouth,active}=frame;
+  const ink="#121729", white="#fffaf1", cast=project.cast;
+  g.setTransform(canvas.width/540,0,0,canvas.height/960,0,0);
+  function box(x,y,w,h,r,fill,line=0) {
+    g.beginPath(); g.roundRect(x,y,w,h,r); g.fillStyle=fill; g.fill();
+    if(line){g.lineWidth=line;g.strokeStyle=ink;g.stroke();}
+  }
+  function oval(x,y,w,h,fill) {
+    g.fillStyle=fill; g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);g.fill();
+  }
+  function label(text,x,y,size,color,width) {
+    g.fillStyle=color; g.textAlign="center";g.font="bold "+size+"px Arial,sans-serif";
+    g.fillText(text,x,y,width);
+  }
+  const sky=g.createLinearGradient(0,0,0,700);
+  sky.addColorStop(0,project.background); sky.addColorStop(.7,"#725ca1");sky.addColorStop(1,"#f59982");
+  box(0,0,540,960,0,sky);
+  for(let i=0;i<53;i++) oval(i*233%550,i*i*47%440,1.7,1.7,"#ffffff88");
+  oval(386,234,61,61,"#fff4cc");
+  for(let k=0;k<2;k++) for(let i=0;i<12;i++){
+    const x=(i*64+768-(time*(k+1)*5)%768)%768-75, y=326+86*k+i*43%123;
+    box(x,y,63,350,2,k?"#343056":"#56497b");
+    for(let j=0;j<12;j++)if((i*3+j*5)%7<4)box(x+8+j%3*17,y+14+Math.floor(j/3)*23,9,12,2,"#ffcf9c88");
+  }
+  box(0,604,540,356,0,ink); box(0,604,540,7,0,"#aba6e0");
+  box(22,39,496,60,30,"#10152caa");
+  label(project.title.toUpperCase(),270,78,22,white,438);
+  function character(person,i) {
+    const speaking=active && i===c.actor;
+    const age=speaking?elapsed:10;
+    const action=c.action;
+    const u=Math.min(1,age/.56);
+    const jump=action==="jump" ? 280*u*(1-u):0;
+    const shock=action==="surprise" && age<.55;
+    const lean=action==="shake"?Math.sin(4*Math.PI*u)*.14:0;
+    const nod=action==="nod" ? 13*Math.sin(u*Math.PI)**2:0;
+    const x=cast.length===1?270:143+i*254;
+    const face=cast.length===1?0:i===0?1:-1;
+    const blink=(time+1.23*i)%3.5>3.38 && !shock;
+    const y=504-jump+nod+Math.sin(time*3+i)*3;
+    const color=person.color;
+    g.save();g.translate(x,0);
+    oval(0,641,99-jump*.35,14,"#070b1a99");
+    for(const side of [-1,1]){
+      box(side*42-10,y+65,20,60,10,ink);
+      box(side*42-22,y+114,44,21,10,color,5);
+    }
+    g.translate(0,y);g.rotate(lean);
+    const pulse=speaking?1+.045*Math.exp(-age*7)+.025*mouth:1;
+    g.scale(pulse,pulse);
+    for(const side of [-1,1]){
+      const raised=shock||jump>10||(speaking && side===1 && action==="nod");
+      g.save();g.translate(side*86,23);g.rotate(side*(raised?-2.45:-.45));
+      box(-14,-4,28,65,14,color,6);g.restore();
+    }
+    const r=person.shape==="round"?98:47;
+    box(-99,-102,198,202,r,color,7);
+    box(-74,-79,148,151,r,"#ffffff20");
+    for(const side of [-1,1]){
+      const ex=side*37;
+      oval(ex,-11,25,blink?3:shock?37:30,white);
+      oval(ex+face*6,-10,11,blink?3:17,ink);
+      if(!blink) oval(ex+face*6+3,-16,3,4,white);
+      box(ex-13,shock?-67:-54,26,6,3,ink);
+      oval(ex*1.52,25,12,5,"#d7465044");
+    }
+    const open=mouth*(speaking?1:0);
+    if(open>.03 || (shock && !c.voiced)){
+      const h=7+open*14;oval(0,42,18,h,ink);oval(0,42+h*.48,10,h*.34,"#ff8591");
+    }else{
+      g.beginPath();g.moveTo(-14,38);g.quadraticCurveTo(0,51,14,38);
+      g.strokeStyle=ink;g.lineWidth=5;g.stroke();
+    }
+    g.restore();
+  }
+  cast.forEach(character);
+  const speaker=cast[c.actor];
+  box(172,684,196,40,20,speaker.color);
+  label(speaker.name,270,712,23,ink,172);
+  const words=c.text.trim().split(/\s+/u);
+  let rows=[],line="";
+  g.font="bold 38px Arial,sans-serif";
+  for (const word of words){
+    const next=line?line+" "+word:word;
+    if(line && g.measureText(next).width>460){rows.push(line);line=word;}
+    else line=next;
+  }
+  rows.push(line);
+  const size=Math.min(38,Math.floor(153/rows.length));
+  rows.forEach((s,i)=>label(s,270,753+size*.7+i*size*1.12,size,white,458));
+});</script></html>
